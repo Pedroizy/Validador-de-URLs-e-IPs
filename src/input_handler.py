@@ -1,33 +1,56 @@
-def limpar_entrada(texto):
-   
-    # remove espaços em branco do inicio e fim, da entrada
-    
+def limpar_entrada(texto: str) -> str:
     return texto.strip()
 
-def validar_alfabeto_inicial(texto, tipo):
-    #carateres permitidos
-    caracteres_ip = "0123456789."
-    caracteres_url = (
-        "abcdefghijklmnopqrstuvwxyz"
-        "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
-        "01234567089:/.-"
-    )  # Escolhe o negocio correto
+# Alfabeto Permitido pra IP
 
-    if tipo == "ip":
-        permitidos = caracteres_ip
+DIGITOS = set ("1234567890")
+SIMBOLOS = {"."}
 
-    elif tipo == "url":
-        permitidos = caracteres_url
+ESTADO_INICIAL = "q0"
+ESTADO_FINAL = {"q1"}
+ESTADO_ERRO = "qe"
 
-    else:
 
+def classificar(c: str) -> str:
+    """classifica cada ctr do IP"""
+
+    if c in DIGITOS:
+        return "D"
+
+    if c == ".":
+        return "P"
+
+    return "X" 
+
+def delta(estado: str, c: str) -> str:
+    
+    """função de transição"""
+
+    if estado == ESTADO_ERRO:
+        return ESTADO_ERRO
+
+    simbolo = classificar(c)
+
+    if simbolo in {"D", "P"}:
+        return "q1"
+
+
+    return ESTADO_ERRO
+
+
+
+def validar_alfabeto_inicial(cadeia: str) -> bool:
+    """Valida o alfabeto de pro endereço IP"""
+
+    if not cadeia:
         return False
 
+    estado = ESTADO_INICIAL
 
+    for simbolo in cadeia:
+        estado = delta(estado, simbolo)
 
-    for caractere in texto:
-        if caractere not in permitidos:
-        
+        if estado == ESTADO_ERRO:
             return False
-    
-    return True    
+
+    return estado in ESTADO_FINAL    
