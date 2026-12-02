@@ -4,11 +4,13 @@
 \usepackage[T1]{fontenc}
 \usepackage[brazilian]{babel}
 \usepackage{amsmath, amssymb}
+\usepackage{array}
 \usepackage{tikz}
 \usetikzlibrary{automata, positioning, arrows.meta, fit}
 \usepackage{listings}
 \usepackage{xcolor}
 \usepackage[a4paper, margin=2.5cm]{geometry}
+\setlength{\emergencystretch}{3em}
 
 % Configuração dos blocos de código (listings)
 \renewcommand{\lstlistingname}{Código}
@@ -28,6 +30,9 @@
   literate={ã}{{\~a}}1 {á}{{\'a}}1 {â}{{\^a}}1 {à}{{\`a}}1 {é}{{\'e}}1
            {ê}{{\^e}}1 {í}{{\'i}}1 {ó}{{\'o}}1 {ô}{{\^o}}1 {õ}{{\~o}}1
            {ú}{{\'u}}1 {ç}{{\c c}}1
+           {Á}{{\'A}}1 {É}{{\'E}}1 {Í}{{\'I}}1 {Ó}{{\'O}}1 {Ú}{{\'U}}1
+           {Ã}{{\~A}}1 {Õ}{{\~O}}1 {Â}{{\^A}}1 {Ê}{{\^E}}1 {Ô}{{\^O}}1
+           {À}{{\`A}}1 {Ç}{{\c C}}1
 }
 
 \title{Validador de URLs e Endereços IP: \\ Modelagem com Autômatos Finitos}
@@ -44,45 +49,306 @@ definição formal de cada autômato, o diagrama de transições, a verificaçã
 minimalidade e a implementação de apoio em Python.
 \end{abstract}
 
-\section{Introdução}
-% texto da introdução
+\section{Introdução}\label{sec:intro}
+Os analisadores léxicos, primeira etapa de um compilador, leem uma sequência de
+caracteres e a dividem em unidades com significado, chamadas \emph{tokens}.
+Decidir se uma cadeia segue ou não um determinado padrão (um identificador,
+um número, um endereço) é um problema clássico da teoria das linguagens
+formais: os padrões descritos por expressões regulares correspondem
+exatamente às linguagens aceitas por autômatos finitos determinísticos (AFD)
+\cite{hopcroft, sipser}. Um AFD lê a cadeia símbolo a símbolo, uma única vez,
+e usa apenas uma quantidade fixa de memória (o estado atual), o que o torna
+simples de analisar, de minimizar e de implementar.
 
-\section{Validador de IP}
-\subsection{Definição Formal}
-% parte matemática do Pedro entra aqui
-\subsection{Diagrama de Transições}
-\subsection{Implementação}
+Este trabalho aplica essa teoria a dois problemas comuns em redes e na web:
+validar endereços IPv4 e validar URLs. Ambos são exemplos de validação
+\emph{sintática}, isto é, verificam apenas se a cadeia está bem formada, e
+não se o endereço existe ou responde.
+
+Um endereço IPv4 possui 32 bits, organizados em quatro octetos \cite{rfc791},
+e é escrito em notação decimal com os octetos separados por pontos, como em
+\texttt{192.168.0.1}. Cada octeto é um número de 0 a 255. À primeira vista, essa
+restrição numérica parece exigir aritmética, mas o intervalo é finito e pode ser
+codificado nos próprios estados do autômato: o AFD ``lembra'' quantos dígitos
+do octeto já foram lidos e em que faixa de valores se encontra. Já as URLs
+seguem a sintaxe genérica da RFC~3986 \cite{rfc3986}. Aqui adotamos um
+subconjunto dela: protocolo opcional (\texttt{http} ou \texttt{https}), um ou mais
+rótulos separados por pontos (como \texttt{www} e \texttt{google}) e uma extensão
+formada por pelo menos duas letras (\texttt{com}, \texttt{br}, \texttt{org}, \dots).
+Caminhos, portas e parâmetros de consulta ficam fora do escopo.
+
+Para cada um dos dois problemas, o relatório apresenta: (i)~a linguagem
+reconhecida e uma expressão regular equivalente; (ii)~a definição formal
+$M = (Q, \Sigma, \delta, q_0, F)$, com a função de transição completa;
+(iii)~o diagrama de transições, desenhado em TikZ; (iv)~a minimização pelo
+algoritmo de refinamento de partições (Moore); e (v)~a implementação de apoio em
+Python, que reconhece a mesma linguagem.
+
+O restante do documento está organizado assim: a Seção~\ref{sec:ip} trata do
+validador de IPv4; a Seção~\ref{sec:url}, do validador de URL, com a mesma
+estrutura; e a Seção~\ref{sec:conclusao} traz as conclusões. O código-fonte e
+estes arquivos \LaTeX{} estão no repositório do grupo
+(\texttt{github.com/Pedroizy/Validador-de-URLs-e-IPs}).
 
 %==================================================================
-\section{Validador de URL}
+\section{Validador de IP}\label{sec:ip}
+
+\subsection{Linguagem reconhecida}
+Seja $D = \{\texttt{0},\dots,\texttt{9}\}$ o conjunto dos dígitos e seja $O$ o
+conjunto das representações decimais dos inteiros de $0$ a $255$, escritas
+\emph{sem zeros à esquerda} (ou seja, $O = \{\texttt{0}, \texttt{1}, \dots,
+\texttt{255}\}$ como cadeias de símbolos). O autômato reconhece a linguagem
+\[
+  \mathcal{L}(M_{IP}) = \bigl\{\, o_1 \cdot \texttt{.} \cdot o_2 \cdot \texttt{.}
+  \cdot o_3 \cdot \texttt{.} \cdot o_4 \;\bigm|\; o_1, o_2, o_3, o_4 \in O \,\bigr\},
+\]
+isto é, exatamente quatro octetos separados por pontos. A rejeição de zeros à
+esquerda é uma decisão de projeto: algumas implementações interpretam
+\texttt{010} como número octal, o que tornaria a notação ambígua.
+
+\medskip
+\begin{itemize}
+  \item \textbf{Aceitos:} \texttt{192.168.0.1}, \texttt{10.0.0.255},
+        \texttt{0.0.0.0}, \texttt{255.255.255.255}.
+  \item \textbf{Rejeitados:} \texttt{256.1.1.1} (octeto maior que 255),\\
+        \texttt{192.168.0.01} (zero à esquerda), \texttt{1.2.3} (três octetos),\\
+        \texttt{1..2.3} (octeto vazio), \texttt{1.2.3.4.} (ponto final).
+\end{itemize}
+
+\medskip
+\noindent\textbf{Expressão regular equivalente.} O conjunto $O$ é descrito por
+\[
+  O = \texttt{0} \mid \texttt{[1-9]}\,\texttt{[0-9]}\texttt{?} \mid
+      \texttt{1}\,\texttt{[0-9]}\,\texttt{[0-9]} \mid
+      \texttt{2}\,\texttt{[0-4]}\,\texttt{[0-9]} \mid
+      \texttt{25}\,\texttt{[0-5]},
+\]
+e a linguagem de $M_{IP}$ é $O\,\texttt{.}\,O\,\texttt{.}\,O\,\texttt{.}\,O$. O
+AFD definido a seguir reconhece exatamente essa linguagem.
+
+\subsection{Definição Formal}
+O reconhecedor é o AFD $M_{IP} = (Q, \Sigma, \delta, q_0, F)$, em que
+\begin{align*}
+  Q      &= \{q_0, q_1, \dots, q_{23}, q_e\}, \\
+  \Sigma &= D \cup \{\texttt{.}\}, \\
+  q_0    &= q_0, \\
+  F      &= \{q_{19}, q_{20}, q_{21}, q_{22}, q_{23}\},
+\end{align*}
+e $q_e$ é o estado de erro (armadilha), com $\delta(q_e, a) = q_e$ para todo
+$a \in \Sigma$. O autômato é formado por quatro blocos de seis estados, um para
+cada octeto $k \in \{1, 2, 3, 4\}$. Para facilitar a leitura, os estados do
+bloco $k$ recebem nomes que indicam seu papel:
+\begin{align*}
+  S_k &= q_{6k-6}, & N_k &= q_{6k-5}, & U_k &= q_{6k-4}, \\
+  V_k &= q_{6k-3}, & T_k &= q_{6k-2}, & W_k &= q_{6k-1}.
+\end{align*}
+Assim, $q_0 = S_1$ é o estado inicial e $F = \{N_4, U_4, V_4, T_4, W_4\}$. Os
+papéis são: $S_k$, início do octeto (nenhum dígito lido); $U_k$, leu
+\texttt{1} (qualquer dígito pode seguir); $V_k$, leu \texttt{2} (seguem
+\texttt{0} a \texttt{4}, \texttt{5} ou \texttt{6} a \texttt{9}); $W_k$, leu
+\texttt{25} (só \texttt{0} a \texttt{5} pode seguir); $T_k$, cabe mais um dígito
+(por exemplo, após \texttt{3}, \texttt{19} ou \texttt{24}); e $N_k$, octeto
+completo (leu \texttt{0} ou já não cabe mais dígito), que só aceita o ponto.
+A função de transição total $\delta : Q \times \Sigma \to Q$ é dada, para
+$k \in \{1, 2, 3, 4\}$, por:
+\begin{align*}
+  & \delta(S_k, \texttt{0}) = N_k, \quad
+    \delta(S_k, \texttt{1}) = U_k, \quad
+    \delta(S_k, \texttt{2}) = V_k, \quad
+    \delta(S_k, d) = T_k \ \text{ para } d \in \{\texttt{3}, \dots, \texttt{9}\}, \\
+  & \delta(U_k, d) = T_k \ \text{ para } d \in D, \\
+  & \delta(V_k, d) = T_k \ \text{ para } d \in \{\texttt{0}, \dots, \texttt{4}\}, \quad
+    \delta(V_k, \texttt{5}) = W_k, \quad
+    \delta(V_k, d) = N_k \ \text{ para } d \in \{\texttt{6}, \dots, \texttt{9}\}, \\
+  & \delta(T_k, d) = N_k \ \text{ para } d \in D, \\
+  & \delta(W_k, d) = N_k \ \text{ para } d \in \{\texttt{0}, \dots, \texttt{5}\}, \\
+  & \delta(X_k, \texttt{.}) = S_{k+1} \ \text{ para } X \in \{N, U, V, T, W\},\ k \in \{1, 2, 3\}, \\
+  & \delta(q, a) = q_e \ \text{ em todos os demais casos.}
+\end{align*}
+Em particular, um ponto lido no início de um octeto ($S_k$) ou no quarto octeto
+leva a $q_e$, o que rejeita octetos vazios e pontos finais.
+
+A Tabela~\ref{tab:delta-ip} apresenta $\delta$ de forma compacta, para um bloco
+genérico $k$. Nela, $S' = S_{k+1}$ para $k \in \{1, 2, 3\}$; para $k = 4$, a
+coluna do ponto é ``--''. O símbolo ``--'' indica a transição para $q_e$.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \setlength{\tabcolsep}{6pt}
+  \begin{tabular}{l|ccccccc}
+     & \texttt{0} & \texttt{1} & \texttt{2} & \texttt{3}--\texttt{4} & \texttt{5} & \texttt{6}--\texttt{9} & \texttt{.} \\
+    \hline
+    $\rightarrow S_1$ (início) & $N_k$ & $U_k$ & $V_k$ & $T_k$ & $T_k$ & $T_k$ & -- \\
+    $N_k$ & -- & -- & -- & -- & -- & -- & $S'$ \\
+    $U_k$ & $T_k$ & $T_k$ & $T_k$ & $T_k$ & $T_k$ & $T_k$ & $S'$ \\
+    $V_k$ & $T_k$ & $T_k$ & $T_k$ & $T_k$ & $W_k$ & $N_k$ & $S'$ \\
+    $T_k$ & $N_k$ & $N_k$ & $N_k$ & $N_k$ & $N_k$ & $N_k$ & $S'$ \\
+    $W_k$ & $N_k$ & $N_k$ & $N_k$ & $N_k$ & $N_k$ & -- & $S'$ \\
+  \end{tabular}
+  \caption{Função de transição $\delta$ de $M_{IP}$ para o bloco do octeto $k$.
+  A linha inicial vale para $S_k$ de qualquer bloco.}
+  \label{tab:delta-ip}
+\end{table}
+
+\subsection{Diagrama de Transições}
+Desenhar os 24 estados de $M_{IP}$ em um único grafo o tornaria ilegível,
+mas a estrutura é repetitiva. Por isso o diagrama foi dividido em duas figuras:
+a Figura~\ref{fig:octeto-ip} mostra o bloco de um octeto, que se repete quatro
+vezes, e a Figura~\ref{fig:cadeia-ip} mostra como os quatro blocos se encadeiam
+por pontos. O retângulo tracejado da Figura~\ref{fig:octeto-ip} agrupa os
+estados que, ao ler um ponto, seguem para o início do octeto seguinte.
+O intervalo de 0 a 255 é garantido pela forma do bloco: após \texttt{2}, um
+segundo dígito de \texttt{0} a \texttt{4} deixa o terceiro livre ($T_k$);
+um \texttt{5} limita o terceiro a \texttt{0}--\texttt{5} ($W_k$); e um dígito de
+\texttt{6} a \texttt{9} já completa o octeto ($N_k$).
+
+\input{diagrama_ip}
+
+\subsection{Minimização}
+Aplicou-se o algoritmo de refinamento de partições (Moore) ao AFD completo,
+com 25 estados. A partição inicial separa os estados finais dos não finais,
+$P_0 = \{F,\ Q \setminus F\}$, e a cada etapa dois estados permanecem juntos
+apenas se, para todo símbolo, suas transições levam a classes iguais. Como os
+quatro blocos são idênticos, o refinamento avança do último octeto para o
+primeiro, repetindo o mesmo padrão a cada duas etapas. A
+Tabela~\ref{tab:moore-ip} resume as etapas.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \begin{tabular}{c >{\raggedright\arraybackslash}p{6.9cm} l}
+    \hline
+    Etapa & Estados separados & Símbolo distintivo \\
+    \hline
+    $P_1$ & $q_{19}$, $\{q_{20},q_{21},q_{22}\}$ e $q_{23}$ (dentro de $F$); $q_{18}$ dos demais & \texttt{0}, \texttt{6} \\
+    $P_2$ & $q_{20}$, $q_{21}$ e $q_{22}$; $\{q_{13},\dots,q_{17}\}$ de $\{q_0,\dots,q_{12},q_e\}$ & \texttt{5}; \texttt{.} \\
+    $P_3$ & $q_{12}$; $q_{13}$, $\{q_{14},q_{15},q_{16}\}$ e $q_{17}$ & \texttt{0}; \texttt{0}, \texttt{6} \\
+    $P_4$ & $q_{14}$, $q_{15}$ e $q_{16}$; $\{q_7,\dots,q_{11}\}$ de $\{q_0,\dots,q_6,q_e\}$ & \texttt{5}; \texttt{.} \\
+    $P_5$ & $q_6$; $q_7$, $\{q_8,q_9,q_{10}\}$ e $q_{11}$ & \texttt{0}; \texttt{0}, \texttt{6} \\
+    $P_6$ & $q_8$, $q_9$ e $q_{10}$; $\{q_1,\dots,q_5\}$ de $\{q_0,q_e\}$ & \texttt{5}; \texttt{.} \\
+    $P_7$ & $q_0$ de $q_e$; $q_1$, $\{q_2,q_3,q_4\}$ e $q_5$ & \texttt{0}; \texttt{0}, \texttt{6} \\
+    $P_8$ & $q_2$, $q_3$ e $q_4$ & \texttt{5} \\
+    \hline
+  \end{tabular}
+  \caption{Etapas do refinamento de partições de $M_{IP}$.}
+  \label{tab:moore-ip}
+\end{table}
+
+Em $P_8$ todas as classes são unitárias, e $P_9 = P_8$ encerra o algoritmo.
+Logo, nenhum par de estados é equivalente: o AFD das
+Figuras~\ref{fig:octeto-ip} e~\ref{fig:cadeia-ip} já é \emph{mínimo}, com 24
+estados úteis mais o estado de erro, e todos os estados são alcançáveis a
+partir de $q_0$.
+
+\subsection{Implementação}
+O módulo \texttt{src/validator\_ip.py} reconhece a mesma linguagem
+$\mathcal{L}(M_{IP})$, mas por decomposição em blocos, e não percorrendo os
+estados um a um: ele separa a cadeia pelos pontos e valida cada bloco
+isoladamente. As duas formulações se correspondem diretamente, como mostra a
+Tabela~\ref{tab:corresp-ip}.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \begin{tabular}{>{\raggedright\arraybackslash}p{6.4cm} >{\raggedright\arraybackslash}p{7.6cm}}
+    \hline
+    Autômato $M_{IP}$ & Código em \texttt{validator\_ip.py} \\
+    \hline
+    Bloco de um octeto (Figura~\ref{fig:octeto-ip}) & função \texttt{validar\_bloco} \\
+    Quatro blocos separados por três pontos (Figura~\ref{fig:cadeia-ip}) &
+      \texttt{cadeia.split('.')} e a checagem \texttt{len(blocos) != 4} \\
+    Octeto vazio ($\delta(S_k, \texttt{.}) = q_e$ ou cadeia terminada em $S_4$) &
+      bloco vazio: \texttt{if not bloco} \\
+    Zero à esquerda ($\delta(N_k, d) = q_e$) &
+      \texttt{len(bloco) > 1 and bloco[0] == '0'} \\
+    Faixa de 0 a 255 (estados $U_k$, $V_k$, $T_k$, $W_k$) &
+      \texttt{0 <= int(bloco) <= 255} \\
+    Estado de erro $q_e$ & \texttt{return False} \\
+    Alfabeto $\Sigma = D \cup \{\texttt{.}\}$ & pré-validação em \texttt{input\_handler.py} \\
+    \hline
+  \end{tabular}
+  \caption{Correspondência entre o autômato $M_{IP}$ e o código do validador de IP.}
+  \label{tab:corresp-ip}
+\end{table}
+
+Sobre cadeias de $\Sigma^{*}$, o módulo aceita exatamente as cadeias de
+$\mathcal{L}(M_{IP})$: a divisão por pontos reproduz os quatro blocos do
+autômato, e as verificações de \texttt{validar\_bloco} reproduzem as transições
+de $\delta$ dentro de cada bloco. Por isso o AFD serve como especificação
+formal do módulo, e os diagramas e a minimização desta seção se aplicam a ele.
+
+O módulo assume que a entrada já pertence a $\Sigma^{*}$. Essa verificação do
+alfabeto é feita antes, pelo módulo de entrada (\texttt{input\_handler.py}), que
+só repassa a cadeia ao validador de IP se todos os seus caracteres forem
+dígitos ou pontos. O Código~\ref{lst:ip-bloco} mostra a validação de um
+bloco, e o Código~\ref{lst:ip-proc}, a validação da cadeia completa.
+
+\lstinputlisting[firstline=1, lastline=21,
+  caption={Validação de um octeto em \texttt{validator\_ip.py}.},
+  label={lst:ip-bloco}]{../../src/validator_ip.py}
+
+\lstinputlisting[firstline=24, lastline=48,
+  caption={Validação da cadeia de IPv4 em \texttt{validator\_ip.py}.},
+  label={lst:ip-proc}]{../../src/validator_ip.py}
+
+%==================================================================
+\section{Validador de URL}\label{sec:url}
 
 \subsection{Linguagem reconhecida}
 Seja $L = \{\texttt{a},\dots,\texttt{z},\texttt{A},\dots,\texttt{Z}\}$ o conjunto
-das letras, $D = \{\texttt{0},\dots,\texttt{9}\}$ o conjunto dos dígitos e
-$A = L \cup D$ o conjunto dos alfanuméricos. O autômato reconhece a linguagem
+das letras, $D = \{\texttt{0},\dots,\texttt{9}\}$ o conjunto dos dígitos,
+$A = L \cup D$ o conjunto dos alfanuméricos e $W = A \cup \{\texttt{-}\}$.
+O autômato reconhece a linguagem
+\begin{align*}
+  \mathcal{L}(M_{URL}) = \bigl\{\, & p \cdot r_1 \cdot \texttt{.} \cdot r_2 \cdot \texttt{.}
+  \cdots r_n \cdot \texttt{.} \cdot e \;\bigm| \\
+  & p \in \{\varepsilon,\ \texttt{http://},\ \texttt{https://}\},\
+  n \geq 1,\ r_i \in A\,W^{*},\ e \in L\,L^{+} \,\bigr\}.
+\end{align*}
+
+Ou seja, o protocolo é opcional; a URL possui um ou mais \emph{rótulos}
+$r_i$ (como \texttt{www} ou \texttt{google}), cada um começando por letra ou
+dígito e seguido de letras, dígitos ou hífens; os rótulos são separados por
+pontos, e a URL termina em uma \emph{extensão} $e$ formada apenas por letras,
+com pelo menos duas (\texttt{com}, \texttt{br}, \texttt{org}, \texttt{edu}, \dots).
+Isso permite subdomínios e extensões de vários níveis. O protocolo é
+reconhecido apenas em letras minúsculas.
+
+\medskip
+\begin{itemize}
+  \item \textbf{Aceitas:} \texttt{ufal.br}, \texttt{www.google.com},\\
+        \texttt{http://meu-site.com.br}, \texttt{https://www.ufal.edu.br}.
+  \item \textbf{Rejeitadas:} \texttt{google} (sem ponto), \texttt{a.b}
+        (extensão com uma letra),\\
+        \texttt{-a.com} (rótulo iniciado por hífen), \texttt{a..com} (rótulo vazio), \texttt{http://} (sem domínio).
+\end{itemize}
+
+\medskip
+\noindent\textbf{Expressão regular equivalente.} A linguagem acima é descrita
+por
 \[
-  \mathcal{L}(M_{URL}) = \bigl\{\, p \cdot d \cdot \texttt{.} \cdot e \;\bigm|\;
-  p \in \{\varepsilon,\ \texttt{http://},\ \texttt{https://}\},\
-  d \in A^{+},\
-  e \in \{\texttt{com},\ \texttt{br}\} \,\bigr\},
+  \bigl((\texttt{http} \mid \texttt{https})\,\texttt{://}\bigr)\texttt{?}\;
+  \bigl(A\,W^{*}\,\texttt{.}\bigr)^{+}\;
+  L\,L^{+},
 \]
-ou seja, o protocolo é opcional, o domínio possui um ou mais caracteres
-alfanuméricos, seguidos de um ponto e de uma extensão \texttt{com} ou
-\texttt{br}. O protocolo e a extensão são reconhecidos apenas em letras
-minúsculas. Exemplos válidos: \texttt{ufal.br}, \texttt{http://google.com},
-\texttt{https://site1.br}.
+e o AFD $M_{URL}$ definido a seguir reconhece exatamente essa linguagem.
 
 \subsection{Definição Formal}
 O reconhecedor é o AFD $M_{URL} = (Q, \Sigma, \delta, q_0, F)$, em que
 \begin{align*}
-  Q      &= \{q_0, q_1, \dots, q_{14}, q_e\}, \\
-  \Sigma &= A \cup \{\texttt{.},\ \texttt{:},\ \texttt{/}\}, \\
+  Q      &= \{q_0, q_1, \dots, q_{12}, q_e\}, \\
+  \Sigma &= A \cup \{\texttt{.},\ \texttt{:},\ \texttt{/},\ \texttt{-}\}, \\
   q_0    &= q_0, \\
-  F      &= \{q_{14}\},
+  F      &= \{q_{12}\},
 \end{align*}
 e $q_e$ é o estado de erro (armadilha), com $\delta(q_e, a) = q_e$ para todo
-$a \in \Sigma$. A função de transição total $\delta : Q \times \Sigma \to Q$ é
-dada por:
+$a \in \Sigma$. Os estados têm os seguintes papéis: $q_0$ é o início;
+$q_1,\dots,q_5$ acompanham o prefixo \texttt{http}/\texttt{https}; $q_6$, $q_7$
+e $q_8$ reconhecem \texttt{://}; $q_9$ indica um rótulo em andamento; $q_{10}$
+indica que acabou de ser lido um ponto; $q_{11}$ e $q_{12}$ indicam uma extensão
+com uma e com duas ou mais letras, respectivamente. A função de transição total
+$\delta : Q \times \Sigma \to Q$ é dada por:
 \begin{align*}
   & \delta(q_0, \texttt{h}) = q_1, \quad
     \delta(q_1, \texttt{t}) = q_2, \quad
@@ -92,47 +358,46 @@ dada por:
   & \delta(q_4, \texttt{:}) = \delta(q_5, \texttt{:}) = q_6, \quad
     \delta(q_6, \texttt{/}) = q_7, \quad
     \delta(q_7, \texttt{/}) = q_8, \\
-  & \delta(q_{10}, \texttt{c}) = q_{11}, \quad
-    \delta(q_{11}, \texttt{o}) = q_{12}, \quad
-    \delta(q_{12}, \texttt{m}) = q_{14}, \\
-  & \delta(q_{10}, \texttt{b}) = q_{13}, \quad
-    \delta(q_{13}, \texttt{r}) = q_{14}, \\
   & \delta(q, a) = q_9 \quad \text{para } a \in A,\
     q \in \{q_0, q_1, q_2, q_3, q_4, q_5, q_8, q_9\}
     \text{ (se ainda não definida acima)}, \\
+  & \delta(q, \texttt{-}) = q_9 \quad \text{para }
+    q \in \{q_1, \dots, q_5, q_9, q_{11}, q_{12}\}, \\
   & \delta(q, \texttt{.}) = q_{10} \quad \text{para }
-    q \in \{q_1, q_2, q_3, q_4, q_5, q_9\}, \\
+    q \in \{q_1, \dots, q_5, q_9, q_{11}, q_{12}\}, \\
+  & \delta(q_{10}, a) = q_{11}, \quad
+    \delta(q_{11}, a) = q_{12}, \quad
+    \delta(q_{12}, a) = q_{12} \quad \text{para } a \in L, \\
+  & \delta(q, a) = q_9 \quad \text{para } a \in D,\
+    q \in \{q_{10}, q_{11}, q_{12}\}, \\
   & \delta(q, a) = q_e \quad \text{em todos os demais casos.}
 \end{align*}
 
 A Tabela~\ref{tab:delta-url} apresenta $\delta$ de forma completa. Nela,
-$A'$ representa qualquer alfanumérico que não aparece como coluna própria
-(dígitos, letras maiúsculas e as letras minúsculas restantes), e
-``--'' indica a transição para $q_e$.
+$L'$ representa qualquer letra diferente de \texttt{h}, \texttt{t}, \texttt{p}
+e \texttt{s} (maiúsculas e minúsculas), e ``--'' indica a transição para $q_e$.
 
 \begin{table}[htbp]
   \centering
   \small
   \setlength{\tabcolsep}{3pt}
   \resizebox{\textwidth}{!}{%
-\begin{tabular}{l|ccccccccccccc}
- & \texttt{h} & \texttt{t} & \texttt{p} & \texttt{s} & \texttt{c} & \texttt{o} & \texttt{m} & \texttt{b} & \texttt{r} & $A'$ & \texttt{.} & \texttt{:} & \texttt{/} \\
+\begin{tabular}{l|cccccccccc}
+ & \texttt{h} & \texttt{t} & \texttt{p} & \texttt{s} & $L'$ & $D$ & \texttt{-} & \texttt{.} & \texttt{:} & \texttt{/} \\
 \hline
-$\rightarrow q_{0}$ & $q_{1}$ & $q_{9}$ & $q_{9}$ & $q_{9}$ & $q_{9}$ & $q_{9}$ & $q_{9}$ & $q_{9}$ & $q_{9}$ & $q_{9}$ & -- & -- & -- \\
-$q_{1}$ & $q_{9}$ & $q_{2}$ & $q_{9}$ & $q_{9}$ & $q_{9}$ & $q_{9}$ & $q_{9}$ & $q_{9}$ & $q_{9}$ & $q_{9}$ & $q_{10}$ & -- & -- \\
-$q_{2}$ & $q_{9}$ & $q_{3}$ & $q_{9}$ & $q_{9}$ & $q_{9}$ & $q_{9}$ & $q_{9}$ & $q_{9}$ & $q_{9}$ & $q_{9}$ & $q_{10}$ & -- & -- \\
-$q_{3}$ & $q_{9}$ & $q_{9}$ & $q_{4}$ & $q_{9}$ & $q_{9}$ & $q_{9}$ & $q_{9}$ & $q_{9}$ & $q_{9}$ & $q_{9}$ & $q_{10}$ & -- & -- \\
-$q_{4}$ & $q_{9}$ & $q_{9}$ & $q_{9}$ & $q_{5}$ & $q_{9}$ & $q_{9}$ & $q_{9}$ & $q_{9}$ & $q_{9}$ & $q_{9}$ & $q_{10}$ & $q_{6}$ & -- \\
-$q_{5}$ & $q_{9}$ & $q_{9}$ & $q_{9}$ & $q_{9}$ & $q_{9}$ & $q_{9}$ & $q_{9}$ & $q_{9}$ & $q_{9}$ & $q_{9}$ & $q_{10}$ & $q_{6}$ & -- \\
-$q_{6}$ & -- & -- & -- & -- & -- & -- & -- & -- & -- & -- & -- & -- & $q_{7}$ \\
-$q_{7}$ & -- & -- & -- & -- & -- & -- & -- & -- & -- & -- & -- & -- & $q_{8}$ \\
-$q_{8}$ & $q_{9}$ & $q_{9}$ & $q_{9}$ & $q_{9}$ & $q_{9}$ & $q_{9}$ & $q_{9}$ & $q_{9}$ & $q_{9}$ & $q_{9}$ & -- & -- & -- \\
-$q_{9}$ & $q_{9}$ & $q_{9}$ & $q_{9}$ & $q_{9}$ & $q_{9}$ & $q_{9}$ & $q_{9}$ & $q_{9}$ & $q_{9}$ & $q_{9}$ & $q_{10}$ & -- & -- \\
-$q_{10}$ & -- & -- & -- & -- & $q_{11}$ & -- & -- & $q_{13}$ & -- & -- & -- & -- & -- \\
-$q_{11}$ & -- & -- & -- & -- & -- & $q_{12}$ & -- & -- & -- & -- & -- & -- & -- \\
-$q_{12}$ & -- & -- & -- & -- & -- & -- & $q_{14}$ & -- & -- & -- & -- & -- & -- \\
-$q_{13}$ & -- & -- & -- & -- & -- & -- & -- & -- & $q_{14}$ & -- & -- & -- & -- \\
-$* q_{14}$ & -- & -- & -- & -- & -- & -- & -- & -- & -- & -- & -- & -- & -- \\
+$\rightarrow q_{0}$ & $q_{1}$ & $q_{9}$ & $q_{9}$ & $q_{9}$ & $q_{9}$ & $q_{9}$ & -- & -- & -- & -- \\
+$q_{1}$ & $q_{9}$ & $q_{2}$ & $q_{9}$ & $q_{9}$ & $q_{9}$ & $q_{9}$ & $q_{9}$ & $q_{10}$ & -- & -- \\
+$q_{2}$ & $q_{9}$ & $q_{3}$ & $q_{9}$ & $q_{9}$ & $q_{9}$ & $q_{9}$ & $q_{9}$ & $q_{10}$ & -- & -- \\
+$q_{3}$ & $q_{9}$ & $q_{9}$ & $q_{4}$ & $q_{9}$ & $q_{9}$ & $q_{9}$ & $q_{9}$ & $q_{10}$ & -- & -- \\
+$q_{4}$ & $q_{9}$ & $q_{9}$ & $q_{9}$ & $q_{5}$ & $q_{9}$ & $q_{9}$ & $q_{9}$ & $q_{10}$ & $q_{6}$ & -- \\
+$q_{5}$ & $q_{9}$ & $q_{9}$ & $q_{9}$ & $q_{9}$ & $q_{9}$ & $q_{9}$ & $q_{9}$ & $q_{10}$ & $q_{6}$ & -- \\
+$q_{6}$ & -- & -- & -- & -- & -- & -- & -- & -- & -- & $q_{7}$ \\
+$q_{7}$ & -- & -- & -- & -- & -- & -- & -- & -- & -- & $q_{8}$ \\
+$q_{8}$ & $q_{9}$ & $q_{9}$ & $q_{9}$ & $q_{9}$ & $q_{9}$ & $q_{9}$ & -- & -- & -- & -- \\
+$q_{9}$ & $q_{9}$ & $q_{9}$ & $q_{9}$ & $q_{9}$ & $q_{9}$ & $q_{9}$ & $q_{9}$ & $q_{10}$ & -- & -- \\
+$q_{10}$ & $q_{11}$ & $q_{11}$ & $q_{11}$ & $q_{11}$ & $q_{11}$ & $q_{9}$ & -- & -- & -- & -- \\
+$q_{11}$ & $q_{12}$ & $q_{12}$ & $q_{12}$ & $q_{12}$ & $q_{12}$ & $q_{9}$ & $q_{9}$ & $q_{10}$ & -- & -- \\
+$* q_{12}$ & $q_{12}$ & $q_{12}$ & $q_{12}$ & $q_{12}$ & $q_{12}$ & $q_{9}$ & $q_{9}$ & $q_{10}$ & -- & -- \\
 \end{tabular}}
   \caption{Função de transição $\delta$ do autômato $M_{URL}$.}
   \label{tab:delta-url}
@@ -140,18 +405,21 @@ $* q_{14}$ & -- & -- & -- & -- & -- & -- & -- & -- & -- & -- & -- & -- & -- \\
 
 \subsection{Diagrama de Transições}
 A Figura~\ref{fig:afd-url} mostra o grafo de estados de $M_{URL}$. Os estados
-$q_1,\dots,q_5$ compartilham o mesmo comportamento para alfanuméricos e para o
-ponto, e por isso são agrupados no retângulo tracejado. Isso é necessário porque
-um domínio pode começar com as mesmas letras do protocolo (por exemplo,
-\texttt{http.com}), e um AFD não possui transições $\varepsilon$ para
-``decidir'' se \texttt{http} é protocolo ou parte do domínio.
+$q_1,\dots,q_5$ compartilham o mesmo comportamento para alfanuméricos, hífen e
+ponto, e por isso são agrupados no retângulo tracejado superior; o mesmo vale
+para $q_{11}$ e $q_{12}$, que só diferem no tratamento de letras. O agrupamento
+do prefixo é necessário porque um rótulo pode começar com as mesmas letras do
+protocolo (por exemplo, \texttt{http.com}), e um AFD não possui transições
+$\varepsilon$ para ``decidir'' se \texttt{http} é protocolo ou parte do domínio.
+O estado $q_{12}$ só é alcançado por duas ou mais letras logo após um ponto, o
+que garante que a extensão final seja composta apenas de letras.
 
 \input{diagramas}
 
 \subsection{Minimização}
 Aplicou-se o algoritmo de refinamento de partições (Moore) ao AFD completo,
-com 16 estados. A partição inicial separa os estados finais dos não finais,
-$P_0 = \{\{q_{14}\},\ Q \setminus \{q_{14}\}\}$, e a cada etapa dois estados
+com 14 estados. A partição inicial separa os estados finais dos não finais,
+$P_0 = \{\{q_{12}\},\ Q \setminus \{q_{12}\}\}$, e a cada etapa dois estados
 permanecem juntos apenas se, para todo símbolo, suas transições levam a
 classes iguais. A Tabela~\ref{tab:moore} resume as etapas.
 
@@ -162,15 +430,15 @@ classes iguais. A Tabela~\ref{tab:moore} resume as etapas.
     \hline
     Etapa & Estados separados & Símbolo distintivo \\
     \hline
-    $P_1$  & $q_{12}$ e $q_{13}$ dos demais     & \texttt{m} e \texttt{r} (levam a $F$) \\
-    $P_2$  & $q_{10}$ e $q_{11}$                & \texttt{b} e \texttt{o} (levam a $q_{13}$, $q_{12}$) \\
+    $P_1$  & $q_{11}$ dos demais                & $L$ (leva a $q_{12} \in F$) \\
+    $P_2$  & $q_{10}$ dos demais                & $L$ (leva a $q_{11}$) \\
     $P_3$  & $\{q_1,\dots,q_5,q_9\}$ de $\{q_0,q_6,q_7,q_8,q_e\}$ & \texttt{.} (leva a $q_{10}$) \\
-    $P_4$  & $\{q_0,q_8\}$ de $\{q_6,q_7,q_e\}$ & $A'$ (leva a $q_9$) \\
+    $P_4$  & $\{q_0,q_8\}$ de $\{q_6,q_7,q_e\}$ & $L'$ (leva a $q_9$) \\
     $P_5$  & $q_7$ de $\{q_6,q_e\}$             & \texttt{/} (leva a $q_8$) \\
     $P_6$  & $q_6$ de $q_e$                     & \texttt{/} (leva a $q_7$) \\
     $P_7$  & $\{q_4,q_5\}$ de $\{q_1,q_2,q_3,q_9\}$ & \texttt{:} (leva a $q_6$) \\
     $P_8$  & $q_3$; e $q_4$ de $q_5$            & \texttt{p}; e \texttt{s} \\
-    $P_9$  & $q_2$                              & \texttt{t} (leva a $q_3$) \\
+    $P_9$  & $q_2$ de $\{q_1,q_9\}$             & \texttt{t} (leva a $q_3$) \\
     $P_{10}$ & $q_1$ de $q_9$                   & \texttt{t} (leva a $q_2$) \\
     $P_{11}$ & $q_0$ de $q_8$                   & \texttt{h} (leva a $q_1$) \\
     \hline
@@ -181,7 +449,7 @@ classes iguais. A Tabela~\ref{tab:moore} resume as etapas.
 
 Em $P_{11}$ todas as classes são unitárias, e $P_{12} = P_{11}$ encerra o
 algoritmo. Logo, nenhum par de estados é equivalente: o AFD da
-Figura~\ref{fig:afd-url} já é \emph{mínimo}, com 15 estados úteis mais o estado
+Figura~\ref{fig:afd-url} já é \emph{mínimo}, com 13 estados úteis mais o estado
 de erro, e todos os estados são alcançáveis a partir de $q_0$.
 
 \subsection{Implementação}
@@ -190,16 +458,53 @@ definição acima. O Código~\ref{lst:transicoes} mostra a tabela de transiçõe
 específicas e as regras gerais, e o Código~\ref{lst:validar} mostra a função
 de transição $\delta$ e o laço que percorre a cadeia.
 
-\lstinputlisting[firstline=20, lastline=44,
+\lstinputlisting[firstline=25, lastline=50,
   caption={Transições do AFD em \texttt{validator\_url.py}.},
   label={lst:transicoes}]{../../src/validator_url.py}
 
-\lstinputlisting[firstline=47, lastline=73,
+\lstinputlisting[firstline=53, lastline=86,
   caption={Função de transição $\delta$ e simulação do autômato.},
   label={lst:validar}]{../../src/validator_url.py}
 
 %==================================================================
-\section{Conclusão}
-% texto da conclusão
+\section{Conclusão}\label{sec:conclusao}
+Este trabalho modelou a validação sintática de endereços IPv4 e de URLs como
+autômatos finitos determinísticos. Para cada problema, foram definidos a
+linguagem e uma expressão regular equivalente, a tupla
+$M = (Q, \Sigma, \delta, q_0, F)$ com a função de transição completa, o
+diagrama de estados e a minimização pelo algoritmo de refinamento de partições.
+Em ambos os casos o resultado foi um AFD já mínimo: 24 estados úteis para o IPv4
+e 13 para a URL, além do estado de erro. O simulador de URL percorre os
+estados do autômato, e o de IP reconhece a mesma linguagem do AFD por
+decomposição em blocos; ambos recebem a entrada já restrita ao alfabeto pelo
+módulo de entrada.
+
+O exemplo do IPv4 mostra que uma restrição aparentemente numérica (octetos de 0 a
+255) é regular, pois o intervalo é finito e cabe nos estados do autômato.
+O preço é o tamanho: como o AFD não pode contar octetos de forma compacta, os
+quatro blocos de seis estados precisam existir separadamente. Já o validador de
+URL mostra o cuidado necessário com prefixos que se confundem: um rótulo pode
+começar com as mesmas letras de \texttt{http}, e por isso os estados de prefixo
+também funcionam como estados de rótulo.
+
+O escopo adotado tem limitações conhecidas. O validador de URL não reconhece
+caminhos, portas nem parâmetros de consulta, aceita hífen no final de um rótulo
+(o que a norma dos nomes de domínio não permite) e exige protocolo em letras
+minúsculas. O validador de IP rejeita zeros à esquerda por decisão de projeto e
+só trata IPv4. Estender os autômatos para cobrir esses casos é possível: aumentaria o
+número de estados, mas as linguagens continuariam regulares.
+
+\begin{thebibliography}{9}
+\bibitem{hopcroft} J.~E. Hopcroft, R. Motwani e J.~D. Ullman.
+  \emph{Introduction to Automata Theory, Languages, and Computation}, 3.\ ed.
+  Pearson, 2006.
+\bibitem{sipser} M. Sipser.
+  \emph{Introduction to the Theory of Computation}, 3.\ ed.
+  Cengage Learning, 2012.
+\bibitem{rfc791} J. Postel.
+  \emph{Internet Protocol}. RFC 791, IETF, 1981.
+\bibitem{rfc3986} T. Berners-Lee, R. Fielding e L. Masinter.
+  \emph{Uniform Resource Identifier (URI): Generic Syntax}. RFC 3986, IETF, 2005.
+\end{thebibliography}
 
 \end{document}
