@@ -1,5 +1,5 @@
 
-from input_handler import limpar_entrada
+from input_handler import limpar_entrada, validar_alfabeto_inicial
 from validator_ip import processar_ip
 from validator_url import validar_url
 
@@ -17,7 +17,10 @@ def main():
             entrada = input("Digite o endereço IP: ")
             entrada = limpar_entrada(entrada)
 
-            if processar_ip(entrada):
+            if not validar_alfabeto_inicial(entrada):
+                print("ERRO: Foram inseridos caracteres não permitidos em um IP.")
+
+            elif processar_ip(entrada):
                 print("ACEITA")
             else:
                 print("REJEITA")
