@@ -14,19 +14,17 @@ def main():
         opcao = input("\nEscolha uma opção: ")
 
         if opcao == "1":
-            entrada = limpar_entrada(input("Digite o endereço IP: "))
-            if  validar_alfabeto_inicial(entrada, "ip"):
-                
-                if processar_ip(entrada):
-                    print("ACEITA")
-                else:
-                    print("REJEITA")
+            entrada = input("Digite o endereço IP: ")
+            entrada = limpar_entrada(entrada)
+
+            if processar_ip(entrada):
+                print("ACEITA")
             else:
-                print("ERRO: Foram inseridos caracteres não permitidos em um IP.")
+                print("REJEITA")
 
         elif opcao == "2":
-            entrada = limpar_entrada(input("Digite a URL: "))
-            if validar_alfabeto_inicial(entrada, "url"):
+            entrada = input("Digite a URL: ")
+            entrada = limpar_entrada(entrada)
 
                 if validar_url(entrada):
                     print("ACEITA")
