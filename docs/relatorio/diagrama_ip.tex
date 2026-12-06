@@ -1,0 +1,77 @@
+% ------------------------------------------------------------------
+% Diagramas do AFD do validador de IPv4 (M_IP)
+% Requer: \usetikzlibrary{automata, positioning, arrows.meta, fit}
+% ------------------------------------------------------------------
+
+% --- Figura 1: o bloco de um octeto (repetido 4 vezes, k = 1..4) ---
+\begin{figure}[htbp]
+  \centering
+  \resizebox{0.95\textwidth}{!}{%
+  \begin{tikzpicture}[>={Stealth[round]}, shorten >=1pt, auto,
+      every state/.style={minimum size=1.05cm, inner sep=1pt},
+      every edge/.style={draw, ->},
+      every node/.style={font=\small}]
+
+    \node[state] (S) at (0,0)      {$S_k$};
+    \node[state] (U) at (3.6,3.2)  {$U_k$};
+    \node[state] (T) at (7.2,1.2)  {$T_k$};
+    \node[state] (V) at (3.6,-3.2) {$V_k$};
+    \node[state] (W) at (7.2,-3.2) {$W_k$};
+    \node[state] (N) at (10.8,0)   {$N_k$};
+
+    % Estados que fecham o octeto ao ler "."
+    \node[draw, dashed, rounded corners, fit=(U)(V)(T)(W)(N), inner sep=10pt,
+          label={[font=\footnotesize]above:ao ler \texttt{.}: $U_k, V_k, T_k, W_k, N_k \to S_{k+1}$}] (grp) {};
+    \node[state] (Sn) at (15.2,0) {$S_{k+1}$};
+
+    \draw[->] (-1.9,0) -- node[above] {entrada} (S);
+
+    % Primeiro digito do octeto
+    \path (S) edge node[above left]  {\texttt{1}} (U)
+          (S) edge node[below left]  {\texttt{2}} (V)
+          (S) edge node[above, pos=0.55] {\texttt{3}--\texttt{9}} (T);
+    \draw[->] (S.south) .. controls (1,-6.4) and (10,-6.4) .. (N.south)
+          node[pos=0.5, below] {\texttt{0}};
+
+    % Demais digitos
+    \path (U) edge node[above right] {$D$} (T)
+          (V) edge node[left, pos=0.6] {\texttt{0}--\texttt{4}} (T)
+          (V) edge node[above] {\texttt{5}} (W)
+          (V) edge node[sloped, above=2pt, pos=0.62] {\texttt{6}--\texttt{9}} (N)
+          (W) edge node[below right] {\texttt{0}--\texttt{5}} (N)
+          (T) edge node[above right] {$D$} (N);
+
+    % Ponto: proximo octeto
+    \draw[->] (grp.east) -- node[above] {\texttt{.}} (Sn);
+  \end{tikzpicture}}
+  \caption{Bloco de um octeto de $M_{IP}$ (para $k = 1, 2, 3, 4$). $D$ = qualquer
+  d\'igito. $S_k$ = in\'icio do octeto; $U_k$ = leu \texttt{1}; $V_k$ = leu \texttt{2};
+  $T_k$ = cabe mais um d\'igito; $W_k$ = leu \texttt{25}; $N_k$ = octeto completo
+  (s\'o aceita ponto). Transi\c{c}\~oes n\~ao desenhadas levam ao estado de erro $q_e$.}
+  \label{fig:octeto-ip}
+\end{figure}
+
+% --- Figura 2: encadeamento dos quatro octetos ---
+\begin{figure}[htbp]
+  \centering
+  \resizebox{0.95\textwidth}{!}{%
+  \begin{tikzpicture}[>={Stealth[round]}, shorten >=1pt, auto,
+      blk/.style={draw, rounded corners, minimum width=3.3cm, minimum height=1.8cm,
+                  align=center, font=\small}]
+    \node[blk] (o1) at (0,0)    {Octeto 1\\ $q_0,\dots,q_5$};
+    \node[blk] (o2) at (5,0)    {Octeto 2\\ $q_6,\dots,q_{11}$};
+    \node[blk] (o3) at (10,0)   {Octeto 3\\ $q_{12},\dots,q_{17}$};
+    \node[blk, double, double distance=1.6pt] (o4) at (15,0)
+                                {Octeto 4\\ $q_{18},\dots,q_{23}$};
+    \draw[->] (-3,0) -- node[above] {in\'icio} (o1.west);
+    \draw[->] (o1) -- node[above] {\texttt{.}} (o2);
+    \draw[->] (o2) -- node[above] {\texttt{.}} (o3);
+    \draw[->] (o3) -- node[above] {\texttt{.}} (o4);
+    \node[font=\small] at (15,-1.7) {$F = \{q_{19},\dots,q_{23}\}$};
+  \end{tikzpicture}}
+  \caption{Estrutura geral de $M_{IP}$: quatro blocos de octeto (Figura~\ref{fig:octeto-ip})
+  separados por tr\^es pontos. Os estados finais s\~ao os que fecham o quarto octeto
+  (todos os estados do bloco 4, exceto o in\'icio $q_{18}$). Um ponto lido no bloco 4
+  leva a $q_e$.}
+  \label{fig:cadeia-ip}
+\end{figure}

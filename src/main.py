@@ -21,18 +21,18 @@ def main():
                 print("ERRO: Foram inseridos caracteres não permitidos em um IP.")
 
             elif processar_ip(entrada):
-                print("ACEITA")
+                print("ACEITA, o endereço IP é válido pois atende aos critérios.")
             else:
-                print("REJEITA")
+                print("REJEITA, o endereço IP não atende aos critérios.")
 
         elif opcao == "2":
             entrada = input("Digite a URL: ")
             entrada = limpar_entrada(entrada)
 
             if validar_url(entrada):
-              print("ACEITA")
+              print("ACEITA, a URL é válida pois atende aos critérios.")
             else:
-              print("REJEITA")
+              print("REJEITA, a URL não atende aos critérios.")
 
         elif opcao == "0":
             print("Encerrando o programa...")
